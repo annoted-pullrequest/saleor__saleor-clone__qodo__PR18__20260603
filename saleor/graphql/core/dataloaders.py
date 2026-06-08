@@ -9,7 +9,7 @@ from promise.dataloader import DataLoader as BaseLoader
 from ...core.db.connection import allow_writer_in_context
 from ...core.telemetry import saleor_attributes, tracer
 from ...thumbnail.models import Thumbnail
-from ...thumbnail.utils import get_thumbnail_format
+from ...thumbnail.utils import get_reusable_thumbnail, get_thumbnail_format
 from . import SaleorContext
 from .context import get_database_connection_name
 
@@ -100,9 +100,24 @@ class BaseThumbnailBySizeAndFormatLoader(
         thumbnails_by_instance_id_size_and_format_map: defaultdict[
             tuple[int, int, str | None], Thumbnail
         ] = defaultdict()
+        thumbnails_by_instance_id_map: defaultdict[int, list[Thumbnail]] = defaultdict(
+            list
+        )
         for thumbnail in thumbnails:
             format = get_thumbnail_format(thumbnail.format)
+            instance_id = getattr(thumbnail, f"{model_name}_id")
             thumbnails_by_instance_id_size_and_format_map[
-                (getattr(thumbnail, f"{model_name}_id"), thumbnail.size, format)
+                (instance_id, thumbnail.size, format)
             ] = thumbnail
-        return [thumbnails_by_instance_id_size_and_format_map.get(key) for key in keys]
+            thumbnails_by_instance_id_map[instance_id].append(thumbnail)
+
+        def get_thumbnail(key: tuple[int, int, str | None]) -> Thumbnail | None:
+            thumbnail = thumbnails_by_instance_id_size_and_format_map.get(key)
+            if thumbnail:
+                return thumbnail
+            instance_id, size, format = key
+            return get_reusable_thumbnail(
+                thumbnails_by_instance_id_map[instance_id], size, format
+            )
+
+        return [get_thumbnail(key) for key in keys]

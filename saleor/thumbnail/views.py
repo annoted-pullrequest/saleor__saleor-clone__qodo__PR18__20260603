@@ -23,6 +23,7 @@ from . import ALLOWED_ICON_THUMBNAIL_FORMATS, ALLOWED_THUMBNAIL_FORMATS
 from .utils import (
     ProcessedIconImage,
     ProcessedImage,
+    get_reusable_thumbnail,
     get_thumbnail_size,
     is_product_media_image_pending,
     prepare_thumbnail_file_name,
@@ -90,11 +91,13 @@ def handle_thumbnail(request, instance_id: str, size: str, format: str | None = 
     else:
         instance_id_lookup = model_data.thumbnail_field + "_id"
 
-    if (
-        thumbnail := Thumbnail.objects.using(settings.DATABASE_CONNECTION_REPLICA_NAME)
-        .filter(format=format, size=size_px, **{instance_id_lookup: pk})
-        .first()
-    ):
+    thumbnail_qs = Thumbnail.objects.using(settings.DATABASE_CONNECTION_REPLICA_NAME)
+    thumbnails = list(
+        thumbnail_qs.filter(size__gte=size_px, **{instance_id_lookup: pk}).order_by(
+            "size"
+        )
+    )
+    if thumbnail := get_reusable_thumbnail(thumbnails, size_px, format):
         return HttpResponseRedirect(thumbnail.image.url)
 
     pk_field = "uuid" if object_type in UUID_IDENTIFIABLE_TYPES else "id"

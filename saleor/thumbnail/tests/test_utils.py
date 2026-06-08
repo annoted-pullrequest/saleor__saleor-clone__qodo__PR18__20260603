@@ -12,6 +12,7 @@ from ..utils import (
     ProcessedImage,
     get_filename_from_url,
     get_image_or_proxy_url,
+    get_reusable_thumbnail,
     get_thumbnail_size,
     prepare_image_proxy_url,
     prepare_thumbnail_file_name,
@@ -98,6 +99,73 @@ def test_get_image_or_proxy_url_thumbnail_url_returned(collection, media_root):
 
     # then
     assert url == thumbnail.image.url
+
+
+def test_get_reusable_thumbnail_returns_smallest_larger_thumbnail(collection, image):
+    # given
+    large_thumbnail = Thumbnail.objects.create(
+        collection=collection, size=512, image=image
+    )
+    small_thumbnail = Thumbnail.objects.create(
+        collection=collection, size=128, image=image
+    )
+    thumbnails = [large_thumbnail, small_thumbnail]
+
+    # when
+    thumbnail = get_reusable_thumbnail(thumbnails, 96, None)
+
+    # then
+    assert thumbnail == small_thumbnail
+
+
+def test_get_reusable_thumbnail_prefers_exact_size(collection, image):
+    # given
+    exact_thumbnail = Thumbnail.objects.create(
+        collection=collection, size=128, image=image
+    )
+    larger_thumbnail = Thumbnail.objects.create(
+        collection=collection, size=256, image=image
+    )
+    thumbnails = [larger_thumbnail, exact_thumbnail]
+
+    # when
+    thumbnail = get_reusable_thumbnail(thumbnails, 128, None)
+
+    # then
+    assert thumbnail == exact_thumbnail
+
+
+def test_get_reusable_thumbnail_returns_none_for_different_format(
+    collection, image
+):
+    # given
+    thumbnail = Thumbnail.objects.create(
+        collection=collection,
+        size=128,
+        format=ThumbnailFormat.AVIF,
+        image=image,
+    )
+
+    # when
+    reusable_thumbnail = get_reusable_thumbnail(
+        [thumbnail], 64, ThumbnailFormat.WEBP
+    )
+
+    # then
+    assert reusable_thumbnail is None
+
+
+def test_get_reusable_thumbnail_returns_none_when_only_smaller_exists(
+    collection, image
+):
+    # given
+    thumbnail = Thumbnail.objects.create(collection=collection, size=64, image=image)
+
+    # when
+    reusable_thumbnail = get_reusable_thumbnail([thumbnail], 128, None)
+
+    # then
+    assert reusable_thumbnail is None
 
 
 @pytest.mark.parametrize("thumb_format", [ThumbnailFormat.WEBP, ThumbnailFormat.AVIF])

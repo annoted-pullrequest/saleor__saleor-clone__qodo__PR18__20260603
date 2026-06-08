@@ -131,6 +131,64 @@ def test_handle_thumbnail_view_for_category_thumbnail_already_exist(
     assert Thumbnail.objects.count() == thumbnail_count
 
 
+def test_handle_thumbnail_view_reuses_larger_category_thumbnail(
+    client, category, settings, image, media_root
+):
+    # given
+    requested_size = 64
+    larger_thumbnail = Thumbnail.objects.create(
+        category=category, size=128, image=image
+    )
+    category_id = graphene.Node.to_global_id("Category", category.id)
+    thumbnail_count = Thumbnail.objects.count()
+
+    # when
+    response = client.get(f"/thumbnail/{category_id}/{requested_size}/")
+
+    # then
+    assert response.status_code == 302
+    assert response.url == larger_thumbnail.image.url
+    assert Thumbnail.objects.count() == thumbnail_count
+
+
+def test_handle_thumbnail_view_creates_thumbnail_when_only_smaller_exists(
+    client, category_with_image, settings, image, media_root
+):
+    # given
+    requested_size = 128
+    Thumbnail.objects.create(category=category_with_image, size=64, image=image)
+    category_id = graphene.Node.to_global_id("Category", category_with_image.id)
+    thumbnail_count = Thumbnail.objects.count()
+
+    # when
+    response = client.get(f"/thumbnail/{category_id}/{requested_size}/")
+
+    # then
+    assert response.status_code == 302
+    assert Thumbnail.objects.count() == thumbnail_count + 1
+
+
+def test_handle_thumbnail_view_reuses_exact_thumbnail_before_larger_thumbnail(
+    client, category, settings, image, media_root
+):
+    # given
+    requested_size = 128
+    exact_thumbnail = Thumbnail.objects.create(
+        category=category, size=128, image=image
+    )
+    Thumbnail.objects.create(category=category, size=256, image=image)
+    category_id = graphene.Node.to_global_id("Category", category.id)
+    thumbnail_count = Thumbnail.objects.count()
+
+    # when
+    response = client.get(f"/thumbnail/{category_id}/{requested_size}/")
+
+    # then
+    assert response.status_code == 302
+    assert response.url == exact_thumbnail.image.url
+    assert Thumbnail.objects.count() == thumbnail_count
+
+
 def test_handle_thumbnail_view_for_collection_thumbnail_already_exist(
     client, collection, settings, image, media_root
 ):

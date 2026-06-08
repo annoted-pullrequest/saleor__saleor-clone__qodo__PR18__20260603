@@ -23,6 +23,8 @@ from . import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from .models import Thumbnail
 
 
@@ -71,6 +73,22 @@ def get_thumbnail_size(size: int | None) -> int:
         return requested_size
 
     return min(THUMBNAIL_SIZES, key=lambda x: abs(x - requested_size))
+
+
+def get_reusable_thumbnail(
+    thumbnails: "Iterable[Thumbnail]",
+    requested_size: int,
+    requested_format: str | None,
+) -> Optional["Thumbnail"]:
+    reusable_thumbnails = [
+        thumbnail
+        for thumbnail in thumbnails
+        if thumbnail.size >= requested_size
+        and get_thumbnail_format(thumbnail.format) in [requested_format, None]
+    ]
+    if not reusable_thumbnails:
+        return None
+    return min(reusable_thumbnails, key=lambda thumbnail: thumbnail.size)
 
 
 def get_thumbnail_format(format: str | None) -> str | None:
